@@ -389,48 +389,6 @@
     setTimeout(() => setStatus("Ready", "green", true), 3500);
   }
 
-  // ── Peer list renderer ─────────────────────────────────
-  function renderPeers(peers) {
-    const list  = $("peerList");
-    const empty = $("noPeers");
-    list.innerHTML = "";
-
-    // Separate AI peer and human peers
-    const aiPeer     = peers.find(p => p.isAI);
-    const humanPeers = peers.filter(p => !p.isAI);
-
-    const totalVisible = humanPeers.length + (aiPeer ? 1 : 0);
-    empty.style.display = totalVisible === 0 ? "" : "none";
-    $("sectionHead").style.display = totalVisible === 0 ? "none" : "";
-
-    // AI peer always first and full-width
-    if (aiPeer) {
-      const c  = "#6C5CE7";
-      const li = document.createElement("li");
-      li.className = "peer ai-peer";
-      li.innerHTML =
-        `<div class="peer-av" style="background:#f0eeff;color:#6C5CE7">🎧</div>` +
-        `<span class="peer-name">${esc(aiPeer.name)}</span>` +
-        `<span class="ai-badge">AI Receptionist</span>` +
-        `<button class="call-btn">Call to connect</button>`;
-      li.querySelector(".call-btn").addEventListener("click", () => startCall(aiPeer.id, aiPeer.name, true));
-      list.appendChild(li);
-    }
-
-    // Human peers
-    humanPeers.forEach(p => {
-      const c  = pickColor(p.name);
-      const li = document.createElement("li");
-      li.className = "peer";
-      li.innerHTML =
-        `<div class="peer-av" style="background:${c}18;color:${c}">${esc(p.name[0].toUpperCase())}</div>` +
-        `<span class="peer-name">${esc(p.name)}</span>` +
-        `<button class="call-btn">Call</button>`;
-      li.querySelector(".call-btn").addEventListener("click", () => startCall(p.id, p.name, false));
-      list.appendChild(li);
-    });
-  }
-
   // ── WebSocket + signaling ──────────────────────────────
   if (!window.isSecureContext) {
     setStatus("Needs HTTPS", "orange");
@@ -543,6 +501,44 @@
         }
       };
       return p;
+    }
+
+    // ── Peer list renderer ────────────────────────────
+    function renderPeers(peers) {
+      const list  = $("peerList");
+      const empty = $("noPeers");
+      list.innerHTML = "";
+
+      const aiPeer     = peers.find(p => p.isAI);
+      const humanPeers = peers.filter(p => !p.isAI);
+
+      const totalVisible = humanPeers.length + (aiPeer ? 1 : 0);
+      empty.style.display = totalVisible === 0 ? "" : "none";
+      $("sectionHead").style.display = totalVisible === 0 ? "none" : "";
+
+      if (aiPeer) {
+        const li = document.createElement("li");
+        li.className = "peer ai-peer";
+        li.innerHTML =
+          `<div class="peer-av" style="background:#f0eeff;color:#6C5CE7">🎧</div>` +
+          `<span class="peer-name">${esc(aiPeer.name)}</span>` +
+          `<span class="ai-badge">AI Receptionist</span>` +
+          `<button class="call-btn">Call to connect</button>`;
+        li.querySelector(".call-btn").addEventListener("click", () => startCall(aiPeer.id, aiPeer.name, true));
+        list.appendChild(li);
+      }
+
+      humanPeers.forEach(p => {
+        const c  = pickColor(p.name);
+        const li = document.createElement("li");
+        li.className = "peer";
+        li.innerHTML =
+          `<div class="peer-av" style="background:${c}18;color:${c}">${esc(p.name[0].toUpperCase())}</div>` +
+          `<span class="peer-name">${esc(p.name)}</span>` +
+          `<button class="call-btn">Call</button>`;
+        li.querySelector(".call-btn").addEventListener("click", () => startCall(p.id, p.name, false));
+        list.appendChild(li);
+      });
     }
 
     // ── Initiate a call ────────────────────────────────

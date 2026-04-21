@@ -61,7 +61,7 @@ nano .env     # fill in your paths and Ollama URL
 | Variable | Example | Notes |
 |---|---|---|
 | `OLLAMA_URL` | `http://192.168.20.24:11434` | Your Ollama LXC address |
-| `OLLAMA_MODEL` | `gemma3:4b` | Must be pulled already |
+| `OLLAMA_MODEL` | `gemma4:latest` | Must be pulled already (`ollama pull gemma4`) |
 | `WHISPER_CLI` | `/opt/whisper.cpp/build/bin/whisper-cli` | Full path |
 | `WHISPER_MODEL` | `/opt/whisper.cpp/models/ggml-base.en.bin` | Full path |
 | `PIPER_CLI` | `/opt/piper/piper` | Full path |
@@ -82,6 +82,51 @@ npm start
 ```
 
 On first visit accept the self-signed certificate warning (local dev only).
+
+---
+
+## Process management with pm2 (recommended)
+
+pm2 keeps the server running after disconnects, auto-restarts on crash, and survives reboots.
+
+```bash
+# Install pm2
+npm install -g pm2
+
+# Start the server
+cd /root/localai-webrtc-demo
+pm2 start server.js --name localai-webrtc
+
+# Save the process list and enable boot startup
+pm2 save
+pm2 startup   # follow the printed instruction to enable systemd service
+
+# Useful commands
+pm2 logs localai-webrtc        # live log tail
+pm2 restart localai-webrtc     # apply .env changes
+pm2 status                     # health check
+```
+
+---
+
+## Accessing over Tailscale (Proxmox LXC)
+
+If the server runs in an **unprivileged Proxmox LXC**, the TUN device needed by Tailscale is not exposed by default. Add these two lines to the LXC config on the Proxmox host before starting Tailscale:
+
+```bash
+# /etc/pve/lxc/<VMID>.conf  — add to the top (main) section, not inside a snapshot block
+lxc.cgroup2.devices.allow: c 10:200 rwm
+lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+```
+
+Then restart the LXC and install Tailscale normally:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+tailscale up
+```
+
+Once connected, the app is reachable at `https://<tailscale-ip>:3000` from any device on your Tailscale network.
 
 ---
 
@@ -198,7 +243,7 @@ Sign up at https://dashboard.metered.ca/auth/signup for a free API key, add TURN
 - Models are at https://huggingface.co/rhasspy/piper-voices/tree/main
 
 ### Ollama responses are slow
-- Try `gemma3:1b` or `qwen2.5:1.5b` for faster responses on lower-spec hardware.
+- Try `gemma4:latest` (default) or `qwen2.5:1.5b` for faster responses on lower-spec hardware.
 - The `num_predict: 150` cap in `ai-peer.js` helps keep it snappy.
 
 ---
@@ -206,17 +251,25 @@ Sign up at https://dashboard.metered.ca/auth/signup for a free API key, add TURN
 ## Debugging
 
 ```bash
+# Watch live logs (if using pm2)
+pm2 logs localai-webrtc
+
 # Check Ollama is reachable from the server LXC
 curl http://192.168.20.24:11434/api/tags
 
 # Test Whisper manually
-echo "test" > /tmp/test.txt
 ./build/bin/whisper-cli -m models/ggml-base.en.bin -f test.wav -nt
 
 # Test Piper manually
 echo "Hello from the receptionist" | ./piper --model models/en_GB-cori-high.onnx --output_file /tmp/test.wav
 aplay /tmp/test.wav   # or: ffplay /tmp/test.wav
 ```
+
+The server logs every step of the pipeline — look for these in pm2 logs to pinpoint failures:
+- `[Name] transcript: "..."` — Whisper output
+- `[Name] Ollama HTTP 200` / `Ollama raw response:` — LLM call result
+- `[Name] Ollama returned no message field` — model returned unexpected JSON
+- `[Name] pipeline error:` — unhandled exception with stack trace
 
 ---
 
