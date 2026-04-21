@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+  <title>walkie — AI receptionist</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #ffffff;
+      --text:         #111;
+      --text2:        #555;
+      --text3:        #999;
+      --accent:       #6C5CE7;
+      --accent-light: #f0eeff;
+      --red:          #FF6B6B;
+      --green:        #00C48C;
+      --orange:       #F59E0B;
+      --surface:      #f7f7f8;
+    }
+
+    body {
+      min-height: 100dvh;
+      background: var(--bg);
+      font-family: "Outfit", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 400px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 24px;
+    }
+
+    /* ── header ─────────────────────────────────── */
+    header {
+      width: 100%;
+      text-align: center;
+      padding: 28px 0 6px;
+    }
+    .wordmark { font-size: 28px; font-weight: 800; letter-spacing: -1px; }
+    .wordmark span { color: var(--accent); }
+    .tagline { font-size: 13px; color: var(--text3); margin-top: 2px; }
+
+    /* ── you row ─────────────────────────────────── */
+    .you-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin: 20px 0 0;
+      padding: 8px 16px 8px 8px;
+      background: var(--surface);
+      border-radius: 100px;
+    }
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; flex-shrink: 0;
+    }
+    .you-name  { font-size: 14px; font-weight: 600; }
+    .you-status { display: inline-flex; align-items: center; gap: 5px; }
+    .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text3); flex-shrink: 0; transition: background .3s;
+    }
+    .dot.green  { background: var(--green); }
+    .dot.blue   { background: var(--accent); }
+    .dot.red    { background: var(--red); }
+    .dot.orange { background: var(--orange); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+    .dot.pulse  { animation: pulse 1.6s ease-in-out infinite; }
+    .status-msg { font-size: 12px; font-weight: 500; color: var(--text3); }
+
+    /* ── views ───────────────────────────────────── */
+    .view { display: none; flex-direction: column; align-items: center; flex: 1; width: 100%; }
+    .view.active { display: flex; }
+
+    .section-head {
+      font-size: 13px; font-weight: 500; color: var(--text3);
+      padding: 28px 0 16px; text-align: center;
+    }
+
+    /* ── peer list ───────────────────────────────── */
+    .peers {
+      list-style: none;
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: 12px; width: 100%;
+    }
+    .peer {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 10px; padding: 20px 12px 16px;
+      width: calc(50% - 6px);
+      background: var(--surface); border-radius: 20px;
+      transition: background .15s; cursor: pointer;
+    }
+    .peer:hover  { background: #f0f0f2; }
+    .peer:active { transform: scale(.97); }
+
+    /* AI peer special styling */
+    .peer.ai-peer {
+      width: 100%;
+      background: var(--accent-light);
+      border: 1.5px solid #d6cef8;
+    }
+    .peer.ai-peer:hover { background: #e6e0ff; }
+    .peer.ai-peer .peer-av {
+      width: 64px; height: 64px; font-size: 26px;
+    }
+    .peer.ai-peer .peer-name {
+      font-size: 16px; font-weight: 700; color: var(--accent);
+    }
+    .ai-badge {
+      font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .6px;
+      color: var(--accent); background: #ddd8fb;
+      padding: 2px 8px; border-radius: 100px;
+    }
+
+    .peer-av {
+      width: 56px; height: 56px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 700; flex-shrink: 0;
+    }
+    .peer-name { font-size: 14px; font-weight: 600; text-align: center; }
+    .call-btn {
+      padding: 6px 20px; font-family: inherit;
+      font-size: 12px; font-weight: 600;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: 100px; cursor: pointer;
+      transition: opacity .12s, transform .1s;
+    }
+    .peer.ai-peer .call-btn { padding: 8px 28px; font-size: 13px; }
+    .call-btn:hover  { opacity: .85; }
+    .call-btn:active { transform: scale(.95); }
+
+    /* ── empty state ─────────────────────────────── */
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; padding: 20px 8px 40px; gap: 12px;
+    }
+    .empty-icon {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: var(--accent-light);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--accent); margin-bottom: 4px;
+    }
+    .empty-title { font-size: 17px; font-weight: 700; }
+    .empty-body  { font-size: 14px; color: var(--text3); line-height: 1.6; max-width: 280px; }
+    .empty-link  {
+      display: inline-block; margin-top: 6px;
+      padding: 12px 20px; background: var(--surface);
+      border-radius: 14px; font-size: 13px; font-weight: 500;
+      color: var(--accent); font-family: "SF Mono", ui-monospace, monospace;
+      word-break: break-all; user-select: all; -webkit-user-select: all;
+    }
+
+    /* ── call views ──────────────────────────────── */
+    .call-view {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 20px 10px 120px; gap: 6px;
+    }
+    .call-avatar {
+      width: 96px; height: 96px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px; font-weight: 700; margin-bottom: 14px;
+    }
+    @keyframes ring {
+      0%   { box-shadow: 0 0 0 0   rgba(108,92,231,.5); }
+      70%  { box-shadow: 0 0 0 28px rgba(108,92,231,0); }
+      100% { box-shadow: 0 0 0 0   rgba(108,92,231,0); }
+    }
+    .call-avatar.ringing { animation: ring 1.5s ease-out infinite; }
+    .call-avatar.live    { box-shadow: 0 0 0 6px var(--accent-light); }
+    .call-name  { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+    .call-label { font-size: 14px; color: var(--text3); }
+
+    /* AI speaking indicator */
+    @keyframes aiPulse {
+      0%,100% { opacity: .5; transform: scale(.95); }
+      50%     { opacity: 1;  transform: scale(1.05); }
+    }
+    .ai-speaking .call-avatar {
+      animation: ring 1.5s ease-out infinite, aiPulse 1s ease-in-out infinite !important;
+    }
+    .ai-thinking-text { font-size: 12px; color: var(--accent); font-style: italic; margin-top: 4px; }
+
+    /* ── action bar ──────────────────────────────── */
+    .actions {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      display: flex; justify-content: center; gap: 12px;
+      padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, white 60%, transparent);
+    }
+    .act-btn {
+      flex: 1; max-width: 180px;
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; padding: 16px 0; border-radius: 16px;
+      border: none; cursor: pointer; font-family: inherit;
+      font-size: 15px; font-weight: 600;
+      transition: opacity .12s, transform .1s;
+    }
+    .act-btn:hover  { opacity: .85; }
+    .act-btn:active { transform: scale(.96); }
+    .act-btn.end  { background: var(--red);   color: #fff; }
+    .act-btn.pick { background: var(--green); color: #fff; }
+
+    /* ── connecting overlay ──────────────────────── */
+    #viewConnecting .call-label { color: var(--accent); font-weight: 500; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <p class="wordmark">walkie<span>.</span></p>
+    <p class="tagline">AI-powered voice calls</p>
+  </header>
+
+  <div class="you-row">
+    <div class="avatar" id="meAv">?</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="you-name" id="deviceLabel">—</span>
+      <div class="you-status">
+        <span class="dot" id="dot"></span>
+        <span class="status-msg" id="statusText">connecting…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── idle ──────────────────────────────────────── -->
+  <div id="viewIdle" class="view active">
+    <p class="section-head" id="sectionHead">Call someone</p>
+    <ul id="peerList" class="peers"></ul>
+    <div id="noPeers" class="empty-state" style="display:none">
+      <div class="empty-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+      <p class="empty-title">Waiting for someone to join</p>
+      <p class="empty-body">Share this link with anyone</p>
+      <span class="empty-link" id="shareLink">—</span>
+    </div>
+  </div>
+
+  <!-- ── calling ───────────────────────────────────── -->
+  <div id="viewCalling" class="view">
+    <div class="call-view">
+      <div class="call-avatar ringing" id="callingAv">?</div>
+      <p class="call-name"  id="callingName">—</p>
+      <p class="call-label" id="callingLabel">Calling…</p>
+      <div class="actions">
+        <button class="act-btn end" id="btnCancel">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(135deg)"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── incoming ──────────────────────────────────── -->
+  <div id="viewIncoming" class="view">
+    <div class="call-view">
+      <div class="call-avatar ringing" id="incomingAv">?</div>
+      <p class="call-label">Incoming call</p>
+      <p class="call-name"  id="incomingName">—</p>
+      <div class="actions">
+        <button class="act-btn end"  id="btnDecline">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(135deg)"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
+          Decline
+        </button>
+        <button class="act-btn pick" id="btnAccept">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
+          Accept
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── in call (AI or human) ─────────────────────── -->
+  <div id="viewInCall" class="view">
+    <div class="call-view" id="inCallBody">
+      <div class="call-avatar live" id="incallAv">?</div>
+      <p class="call-name"  id="incallName">—</p>
+      <p class="call-label" id="callTimer">00:00</p>
+      <div class="actions">
+        <button class="act-btn end" id="btnHangup">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(135deg)"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
+          End call
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── AI connecting (transitioning to human call) ── -->
+  <div id="viewConnecting" class="view">
+    <div class="call-view">
+      <div class="call-avatar" id="connectingAv" style="background:#f0eeff;color:#6C5CE7">⏳</div>
+      <p class="call-name"  id="connectingName">—</p>
+      <p class="call-label">Connecting you…</p>
+    </div>
+  </div>
+
+</div>
+
+<audio id="remoteAudio" autoplay playsinline></audio>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+  // ── Device name ────────────────────────────────────────
+  function getDeviceName() {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua))    return "iPhone";
+    if (/iPad/.test(ua))      return "iPad";
+    if (/Android/.test(ua)) {
+      const m = ua.match(/;\s*([^;)]+?)\s*(?:Build|wv|\))/);
+      return m ? m[1].trim() : "Android";
+    }
+    if (/Macintosh/.test(ua)) return "Mac";
+    if (/Windows/.test(ua))   return "Windows PC";
+    if (/Linux/.test(ua))     return "Linux";
+    return "Device";
+  }
+
+  // ── Avatar helpers ─────────────────────────────────────
+  const COLORS = ["#6C5CE7","#FF6B6B","#00C48C","#F59E0B","#3B82F6","#EC4899","#8B5CF6","#14B8A6"];
+  function pickColor(name) {
+    return COLORS[(name.charCodeAt(0) || 0) % COLORS.length];
+  }
+  function applyAvatar(el, name) {
+    const c = pickColor(name);
+    el.textContent      = name[0].toUpperCase();
+    el.style.background = c + "18";
+    el.style.color      = c;
+  }
+
+  $("shareLink").textContent = location.origin;
+
+  // ── State ──────────────────────────────────────────────
+  const myName = getDeviceName();
+  let myId         = null;
+  let state        = "idle";   // idle | calling | incoming | incall | connecting
+  let callTarget   = null;     // { id, name, isAI }
+  let pendingOffer = null;
+  let pendingCands = [];
+  let pc           = null;
+  let localStream  = null;
+  let timerInt     = null;
+  let timerSecs    = 0;
+
+  $("deviceLabel").textContent = myName;
+  applyAvatar($("meAv"), myName);
+
+  // ── UI helpers ─────────────────────────────────────────
+  function setStatus(text, color, pulsing) {
+    $("statusText").textContent = text;
+    $("dot").className = "dot"
+      + (color && color !== "gray" ? " " + color : "")
+      + (pulsing ? " pulse" : "");
+  }
+  function showView(id) {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    $(id).classList.add("active");
+  }
+  function flashStatus(text, color) {
+    setStatus(text, color);
+    setTimeout(() => setStatus("Ready", "green", true), 3500);
+  }
+
+  // ── Peer list renderer ─────────────────────────────────
+  function renderPeers(peers) {
+    const list  = $("peerList");
+    const empty = $("noPeers");
+    list.innerHTML = "";
+
+    // Separate AI peer and human peers
+    const aiPeer     = peers.find(p => p.isAI);
+    const humanPeers = peers.filter(p => !p.isAI);
+
+    const totalVisible = humanPeers.length + (aiPeer ? 1 : 0);
+    empty.style.display = totalVisible === 0 ? "" : "none";
+    $("sectionHead").style.display = totalVisible === 0 ? "none" : "";
+
+    // AI peer always first and full-width
+    if (aiPeer) {
+      const c  = "#6C5CE7";
+      const li = document.createElement("li");
+      li.className = "peer ai-peer";
+      li.innerHTML =
+        `<div class="peer-av" style="background:#f0eeff;color:#6C5CE7">🎧</div>` +
+        `<span class="peer-name">${esc(aiPeer.name)}</span>` +
+        `<span class="ai-badge">AI Receptionist</span>` +
+        `<button class="call-btn">Call to connect</button>`;
+      li.querySelector(".call-btn").addEventListener("click", () => startCall(aiPeer.id, aiPeer.name, true));
+      list.appendChild(li);
+    }
+
+    // Human peers
+    humanPeers.forEach(p => {
+      const c  = pickColor(p.name);
+      const li = document.createElement("li");
+      li.className = "peer";
+      li.innerHTML =
+        `<div class="peer-av" style="background:${c}18;color:${c}">${esc(p.name[0].toUpperCase())}</div>` +
+        `<span class="peer-name">${esc(p.name)}</span>` +
+        `<button class="call-btn">Call</button>`;
+      li.querySelector(".call-btn").addEventListener("click", () => startCall(p.id, p.name, false));
+      list.appendChild(li);
+    });
+  }
+
+  // ── WebSocket + signaling ──────────────────────────────
+  if (!window.isSecureContext) {
+    setStatus("Needs HTTPS", "orange");
+  } else {
+    const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket  = new WebSocket(wsProto + "//" + location.host);
+    const send    = obj => socket.send(JSON.stringify(obj));
+
+    socket.onopen  = () => { send({ type: "join", name: myName }); setStatus("Ready", "green", true); };
+    socket.onerror = () => setStatus("Server unreachable", "red");
+    socket.onclose = () => setStatus("Disconnected", "red");
+
+    socket.onmessage = async ev => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+
+      switch (msg.type) {
+
+        case "peers": {
+          myId = msg.selfId;
+          renderPeers(msg.peers);
+
+          // If the peer we were calling just disappeared
+          if (callTarget && !msg.peers.find(p => p.id === callTarget.id)) {
+            if (state === "calling" || state === "incall") {
+              enterIdle(); flashStatus("Peer disconnected", "orange");
+            }
+          }
+          break;
+        }
+
+        case "offer":
+          if (state === "idle") {
+            pendingOffer = { from: msg.from, fromName: msg.fromName, offer: msg.offer };
+            enterIncoming();
+          } else {
+            send({ type: "decline", to: msg.from });
+          }
+          break;
+
+        case "answer":
+          if (state === "calling" && pc) {
+            await pc.setRemoteDescription(msg.answer);
+            for (const c of pendingCands) { try { await pc.addIceCandidate(c); } catch {} }
+            pendingCands = [];
+            enterInCall(callTarget.name, callTarget.isAI);
+          }
+          break;
+
+        case "candidate":
+          if (pc && pc.remoteDescription) {
+            try { await pc.addIceCandidate(msg.candidate); } catch {}
+          } else {
+            pendingCands.push(msg.candidate);
+          }
+          break;
+
+        case "hangup":
+          if (state === "incall" || state === "calling") {
+            enterIdle(); flashStatus("Call ended", "orange");
+          }
+          break;
+
+        case "decline":
+          if (state === "calling") {
+            enterIdle(); flashStatus("Call declined", "orange");
+          }
+          break;
+
+        // ── AI has decided to connect us to a human ────
+        case "ai-connect": {
+          const { peerId, peerName } = msg;
+          // Show transitioning screen briefly, then initiate the real call
+          showView("viewConnecting");
+          applyAvatar($("connectingAv"), peerName);
+          $("connectingName").textContent = peerName;
+          $("connectingAv").textContent = peerName[0].toUpperCase();
+          state = "connecting";
+
+          // Clean up current AI call state
+          stopTimer();
+          if (pc)          { pc.close(); pc = null; }
+          if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+          $("remoteAudio").srcObject = null;
+          pendingCands = [];
+
+          setTimeout(() => startCall(peerId, peerName, false), 800);
+          break;
+        }
+      }
+    };
+
+    // ── RTCPeerConnection factory ──────────────────────
+    function createPC(peerId) {
+      // Ask the server for ICE config (it knows TURN credentials)
+      // For simplicity we just use Google STUN here; server sends TURN if configured
+      const p = new RTCPeerConnection({
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+        ]
+      });
+      p.ontrack = e => { $("remoteAudio").srcObject = e.streams[0]; };
+      p.onicecandidate = e => {
+        if (e.candidate) send({ type: "candidate", to: peerId, candidate: e.candidate });
+      };
+      p.onconnectionstatechange = () => {
+        if (["disconnected","failed","closed"].includes(p.connectionState) && state === "incall") {
+          enterIdle(); flashStatus("Call ended", "orange");
+        }
+      };
+      return p;
+    }
+
+    // ── Initiate a call ────────────────────────────────
+    async function startCall(peerId, peerName, isAI = false) {
+      if (state !== "idle" && state !== "connecting") return;
+      callTarget = { id: peerId, name: peerName, isAI };
+      state = "calling";
+
+      applyAvatar($("callingAv"), peerName);
+      if (isAI) {
+        $("callingAv").textContent = "🎧";
+        $("callingAv").style.background = "#f0eeff";
+        $("callingAv").style.color      = "#6C5CE7";
+      }
+      $("callingName").textContent  = peerName;
+      $("callingLabel").textContent = isAI ? "Ringing reception…" : "Calling…";
+      showView("viewCalling");
+      setStatus("Calling…", "blue", true);
+
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        pc = createPC(peerId);
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        send({ type: "offer", to: peerId, offer });
+      } catch (e) {
+        enterIdle(); flashStatus("Mic error: " + e.message, "red");
+      }
+    }
+
+    // ── Accept incoming call ───────────────────────────
+    async function acceptCall() {
+      const { from, fromName, offer } = pendingOffer;
+      callTarget = { id: from, name: fromName, isAI: false };
+      enterInCall(fromName, false);
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        pc = createPC(from);
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        await pc.setRemoteDescription(offer);
+        for (const c of pendingCands) { try { await pc.addIceCandidate(c); } catch {} }
+        pendingCands = [];
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        send({ type: "answer", to: from, answer });
+      } catch (e) {
+        enterIdle(); flashStatus("Mic error: " + e.message, "red");
+      }
+    }
+
+    function declineCall() {
+      send({ type: "decline", to: pendingOffer.from });
+      pendingOffer = null;
+      enterIdle();
+    }
+
+    function hangup() {
+      if (callTarget) send({ type: "hangup", to: callTarget.id });
+      enterIdle();
+    }
+
+    // ── State transitions ──────────────────────────────
+    function enterIdle() {
+      state = "idle";
+      showView("viewIdle");
+      setStatus("Ready", "green", true);
+      stopTimer();
+      if (pc)          { pc.close(); pc = null; }
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      callTarget = null; pendingOffer = null; pendingCands = [];
+      $("remoteAudio").srcObject = null;
+      $("inCallBody").classList.remove("ai-speaking");
+    }
+
+    function enterIncoming() {
+      state = "incoming";
+      const { fromName } = pendingOffer;
+      applyAvatar($("incomingAv"), fromName);
+      $("incomingName").textContent = fromName;
+      showView("viewIncoming");
+      setStatus("Incoming call", "blue", true);
+    }
+
+    function enterInCall(peerName, isAI) {
+      state = "incall";
+      if (isAI) {
+        $("incallAv").textContent       = "🎧";
+        $("incallAv").style.background  = "#f0eeff";
+        $("incallAv").style.color       = "#6C5CE7";
+        $("inCallBody").classList.add("ai-speaking");
+      } else {
+        applyAvatar($("incallAv"), peerName);
+        $("inCallBody").classList.remove("ai-speaking");
+      }
+      $("incallName").textContent = peerName;
+      showView("viewInCall");
+      setStatus(isAI ? "Talking to AI" : "In call", "green", true);
+      startTimer();
+    }
+
+    // ── Buttons ────────────────────────────────────────
+    $("btnCancel") .addEventListener("click", () => hangup());
+    $("btnDecline").addEventListener("click", () => declineCall());
+    $("btnAccept") .addEventListener("click", () => acceptCall());
+    $("btnHangup") .addEventListener("click", () => hangup());
+
+    // ── Timer ──────────────────────────────────────────
+    function startTimer() {
+      timerSecs = 0; tick();
+      timerInt  = setInterval(() => { timerSecs++; tick(); }, 1000);
+    }
+    function stopTimer() { clearInterval(timerInt); timerInt = null; }
+    function tick() {
+      const m = String(Math.floor(timerSecs / 60)).padStart(2, "0");
+      const s = String(timerSecs % 60).padStart(2, "0");
+      $("callTimer").textContent = m + ":" + s;
+    }
+  }
+</script>
+</body>
+</html>
